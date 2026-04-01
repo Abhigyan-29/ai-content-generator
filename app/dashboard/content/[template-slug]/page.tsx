@@ -1,118 +1,133 @@
 "use client"
 
-import React, { useState, use, useContext } from "react"
+import React, { useState, use } from "react"
 import FormSection from "../_components/FormSection"
-import OutputSection from "../_components/OutputSection"
+import dynamic from "next/dynamic"
+const OutputSection = dynamic(() => import("../_components/OutputSection"), {
+  ssr: false,
+})
 import Templates from "@/app/(data)/Templates"
 import { TEMPLATE } from "../../_components/TemplateListSection"
-import { Button } from "@/components/ui/button"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, AlertCircle, X } from "lucide-react"
 import Link from "next/link"
 import { chatSession } from "@/utils/AiModel"
-import { db } from "@/utils/db"
-import { AIOutput } from "@/utils/schema"
-import { useUser } from "@clerk/nextjs"
-
-import { useRouter } from "next/navigation"
-
-
+import { saveAIOutput } from "@/app/actions/saveOutput"
 
 interface PROPS {
-  params: Promise<{
-    "template-slug": string
-  }>
+  params: Promise<{ "template-slug": string }>
 }
 
+import { motion } from "framer-motion"
+
 function CreateNewContent(props: PROPS) {
-  // ✅ unwrap params with experimental use()
   const params = use(props.params)
-
   const [loading, setLoading] = useState(false)
-  const [aiOutput, setAiOutput] = useState<string>(' ')
+  const [aiOutput, setAiOutput] = useState<string>("")
+  const [error, setError] = useState<string | null>(null)
 
-  const { user } = useUser()
-const router = useRouter();
-  // ✅ find the template
   const selectedTemplate: TEMPLATE | undefined = Templates?.find(
     (item) => item.slug === params["template-slug"]
   )
 
-  // ✅ Generate AI Content
   const GenerateAIContent = async (formData: any) => {
- 
-    if (!selectedTemplate) {
-      console.error("❌ No template found for slug:", params["template-slug"])
-      return
-    }
+    if (!selectedTemplate) return
+
+    setError(null)
+    setAiOutput("") // Clear previous output for a cleaner feedback loop
+    setLoading(true)
 
     try {
-      setLoading(true)
+      const FinalAIPrompt =
+        JSON.stringify(formData) + " ," + (selectedTemplate.aiPrompt ?? "")
 
-      const SelectedPrompt = selectedTemplate.aiPrompt ?? ""
-      const FinalAIPrompt = JSON.stringify(formData) + " ," + SelectedPrompt
-
-      // AI Call
       const result = await chatSession.sendMessage(FinalAIPrompt)
       const aiResp = result.response.text()
-
-      // Save output in state
       setAiOutput(aiResp)
 
-      // Save in DB
-      await SaveInDb(JSON.stringify(formData), selectedTemplate.slug, aiResp)
-    } catch (err) {
-      console.error("❌ Error generating AI content:", err)
+      // Save via server action (non-blocking — won't break generation if it fails)
+      saveAIOutput({
+        formData: JSON.stringify(formData),
+        templateSlug: selectedTemplate.slug,
+        aiResponse: aiResp,
+        createdBy: "guest",
+      }).catch(console.error)
+    } catch (err: any) {
+      console.error("Generation error:", err)
+      const msg =
+        err?.message?.includes("API_KEY")
+          ? "Gemini API key is missing or invalid. Please check your .env.local file."
+          : err?.message?.includes("quota")
+          ? "Gemini API quota exceeded. Try again later."
+          : "Failed to generate content. Please check your API key and try again."
+      setError(msg)
     } finally {
       setLoading(false)
     }
   }
 
-  // ✅ Save in DB
-  const SaveInDb = async (formData: string, slug: string, aiResp: string) => {
-    try {
-      if (!slug) {
-        console.warn("⚠️ No slug provided, skipping DB insert")
-        return
-      }
-
-      const result = await db.insert(AIOutput).values({
-        formData,
-        templateSlug: slug,
-        aiResponse: aiResp,
-        createdBy: user?.primaryEmailAddress?.emailAddress ?? "anonymous",
-        createdAt: new Date() // safer than string
-      })
-
-      console.log("✅ DB Insert Success:", result)
-    } catch (err) {
-      console.error("❌ DB Insert Failed:", err)
-      throw err
-    }
-  }
-
   return (
-    <div className="p-10">
-      {/* Back button */}
-      <Link href="/dashboard">
-        <Button variant="outline" className="flex items-center gap-2">
-          <ArrowLeft /> Back
-        </Button>
-      </Link>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 py-5">
-        {/* Form Section */}
-        <FormSection
-          selectedTemplate={selectedTemplate}
-          userFormInput={(v: any) => GenerateAIContent(v)}
-          loading={loading}
-        />
-
-        {/* Output Section */}
-        <div className="col-span-2">
-          <OutputSection aiOutput={aiOutput} />
+    <motion.div 
+      initial={{ opacity: 0, y: 15 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -15 }}
+      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {/* Breadcrumb */}
+      <div className="flex items-center gap-3 mb-6 px-1">
+        <Link href="/dashboard">
+          <button className="btn-ghost flex items-center gap-1.5 text-xs transition-transform active:scale-95">
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Back
+          </button>
+        </Link>
+        <div className="w-px h-4" style={{ background: "var(--border)" }} />
+        <div>
+          <p className="text-[11px]" style={{ color: "var(--text-tertiary)" }}>
+            {selectedTemplate?.category ?? "Templates"}
+          </p>
+          <p className="text-sm font-semibold leading-tight" style={{ color: "var(--foreground)" }}>
+            {selectedTemplate?.name ?? "Content Generator"}
+          </p>
         </div>
       </div>
-    </div>
+
+      {/* Error banner */}
+      {error && (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.98 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="flex items-start gap-3 p-4 rounded-xl mb-4"
+          style={{
+            background: "rgba(239,68,68,0.08)",
+            border: "1px solid rgba(239,68,68,0.25)",
+          }}
+        >
+          <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" style={{ color: "#ef4444" }} />
+          <p className="text-sm flex-1" style={{ color: "#ef4444" }}>{error}</p>
+          <button
+            onClick={() => setError(null)}
+            style={{ color: "#ef4444", opacity: 0.6 }}
+            className="hover:opacity-100 transition-opacity"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </motion.div>
+      )}
+
+      {/* Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="md:col-span-1">
+          <FormSection
+            selectedTemplate={selectedTemplate}
+            userFormInput={(v: any) => GenerateAIContent(v)}
+            loading={loading}
+          />
+        </div>
+        <div className="md:col-span-2 min-h-[500px]">
+          <OutputSection aiOutput={aiOutput} loading={loading} />
+        </div>
+      </div>
+    </motion.div>
   )
 }
 

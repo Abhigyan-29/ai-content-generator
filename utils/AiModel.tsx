@@ -1,11 +1,16 @@
-const {
+import {
   GoogleGenerativeAI,
   HarmCategory,
   HarmBlockThreshold,
-} = require("@google/generative-ai");
+} from "@google/generative-ai";
 
 const apiKey = process.env.NEXT_PUBLIC_GOOGLE_GEMINI_API_KEY;
-const genAI = new GoogleGenerativeAI(apiKey);
+
+if (!apiKey) {
+  console.warn("⚠️ NEXT_PUBLIC_GOOGLE_GEMINI_API_KEY is not defined in .env.local");
+}
+
+const genAI = new GoogleGenerativeAI(apiKey || "");
 
 const model = genAI.getGenerativeModel({
   model: "gemini-1.5-flash",

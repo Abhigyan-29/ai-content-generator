@@ -8,10 +8,10 @@ function Dashboard() {
 
   return (
     <div>
-      {/* Search section */}
+      {/* Hero Search Section */}
       <SearchSection onSearchInput={(value: string) => setUserSearchInput(value)} />
 
-      {/* Template section */}
+      {/* Template Grid */}
       <TemplateListSection userSearchInput={userSearchInput} />
     </div>
   )

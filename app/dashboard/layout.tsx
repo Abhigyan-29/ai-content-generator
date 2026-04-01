@@ -1,7 +1,5 @@
 "use client";
-import React, { useState } from "react";
-import SideNav from "./_components/SideNav";
- // ✅ use correct import name
+import React from "react";
 import Header from "./_components/Header";
 
 function Layout({
@@ -9,20 +7,16 @@ function Layout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [totalUsage, setTotalUsage] = useState<number>(0); // ✅ lowercase number
-
   return (
-   
-      <div className="bg-slate-100 h-screen">
-        <div className="md:w-64 hidden md:block fixed">
-          <SideNav />
-        </div>
-        <div className="md:ml-64">
-          <Header />
+    <div className="min-h-screen theme-transition overflow-x-hidden" style={{ background: "var(--background)" }}>
+      {/* Main Container - Full Width */}
+      <div className="flex flex-col min-h-screen transition-all duration-300">
+        <Header />
+        <main className="flex-1 px-4 py-5 md:px-8 md:py-8 max-w-[1600px] w-full mx-auto">
           {children}
-        </div>
+        </main>
       </div>
-    
+    </div>
   );
 }
 
